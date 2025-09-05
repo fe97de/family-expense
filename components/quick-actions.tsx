@@ -14,28 +14,40 @@ export function QuickActions() {
       label: "Agregar Gasto",
       description: "Registra un nuevo gasto manualmente",
       color: "bg-emerald-500 hover:bg-emerald-600",
-      onClick: () => console.log("[v0] Add expense clicked"),
+      onClick: () => {
+        console.log('Navegando a /add-expense')
+        router.push("/add-expense")
+      },
     },
     {
       icon: Camera,
-      label: "Escanear Factura",
-      description: "Usa AI para extraer datos de facturas",
+      label: "Escaneo Inteligente",
+      description: "Extrae datos automáticamente con AI",
       color: "bg-blue-500 hover:bg-blue-600",
-      onClick: () => router.push("/scan"),
+      onClick: () => {
+        console.log('Navegando a /scan')
+        router.push("/scan")
+      },
     },
     {
       icon: Upload,
       label: "Importar Datos",
       description: "Sube archivos CSV o conecta bancos",
       color: "bg-purple-500 hover:bg-purple-600",
-      onClick: () => console.log("[v0] Import data clicked"),
+      onClick: () => {
+        // TODO: Implementar importación de datos
+        alert('Funcionalidad de importación próximamente')
+      },
     },
     {
       icon: PieChart,
       label: "Ver Reportes",
       description: "Análisis detallado de gastos",
       color: "bg-orange-500 hover:bg-orange-600",
-      onClick: () => router.push("/reports"),
+      onClick: () => {
+        console.log('Navegando a /reports')
+        router.push("/reports")
+      },
     },
   ]
 

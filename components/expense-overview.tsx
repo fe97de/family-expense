@@ -1,21 +1,121 @@
 "use client"
 
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
+import { getExpenseStats } from '@/lib/services/expenses'
+import { useAuthSession } from '@/lib/auth/context'
+import { useUserFamily } from '@/hooks/use-user-family'
+import { useExpenseCreatedSync } from '@/hooks/use-expense-sync'
 
 export function ExpenseOverview() {
-  // Mock data - replace with real data from database later
-  const monthlyBudget = 2500
-  const currentSpent = 1850
-  const percentageSpent = (currentSpent / monthlyBudget) * 100
+  const [stats, setStats] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const { user } = useAuthSession()
+  const { family, loading: familyLoading, error: familyError } = useUserFamily()
+  
+  // Hook para recargar stats cuando se crea un gasto
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
+  useExpenseCreatedSync(() => {
+    console.log('[ExpenseOverview] Refrescando stats por nuevo gasto')
+    setRefreshTrigger(prev => prev + 1)
+  })
 
-  const categories = [
-    { name: "Alimentación", spent: 650, budget: 800, color: "bg-emerald-500" },
-    { name: "Transporte", spent: 320, budget: 400, color: "bg-blue-500" },
-    { name: "Servicios", spent: 480, budget: 500, color: "bg-purple-500" },
-    { name: "Entretenimiento", spent: 200, budget: 300, color: "bg-orange-500" },
-    { name: "Otros", spent: 200, budget: 500, color: "bg-gray-500" },
-  ]
+  useEffect(() => {
+    const loadStats = async () => {
+      if (!user || !family || familyLoading) {
+        return
+      }
+
+      try {
+        setLoading(true)
+        setError(null)
+
+        // Obtener estadísticas del mes actual
+        const currentDate = new Date()
+        const startDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toISOString().split('T')[0]
+        const endDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).toISOString().split('T')[0]
+
+        const { stats: expenseStats, error: statsError } = await getExpenseStats(family.id, {
+          startDate,
+          endDate
+        })
+
+        if (statsError) {
+          console.error('Error loading expense stats:', statsError)
+          setError('Error al cargar estadísticas')
+          return
+        }
+
+        setStats(expenseStats)
+      } catch (error) {
+        console.error('Unexpected error loading stats:', error)
+        setError('Error inesperado')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadStats()
+  }, [user, family, familyLoading, refreshTrigger])
+
+  if (familyLoading || loading) {
+    return (
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <Skeleton className="h-6 w-48" />
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <Skeleton className="h-8 w-32 mb-2" />
+                <Skeleton className="h-4 w-48" />
+              </div>
+              <div className="text-right">
+                <Skeleton className="h-6 w-20 mb-1" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+            </div>
+            <Skeleton className="h-2 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-24" />
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex justify-between">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-12" />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (familyError || error || !family) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="text-center text-muted-foreground">
+            <p>{familyError || error || 'No se pudo cargar la información'}</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const monthlyBudget = 2500 // TODO: Obtener de presupuestos reales
+  const currentSpent = stats?.total || 0
+  const percentageSpent = monthlyBudget > 0 ? (currentSpent / monthlyBudget) * 100 : 0
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -44,7 +144,9 @@ export function ExpenseOverview() {
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">${currentSpent.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                ${currentSpent.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 de ${monthlyBudget.toLocaleString()} presupuestado
               </p>
@@ -75,16 +177,18 @@ export function ExpenseOverview() {
         <CardContent className="space-y-4">
           <div className="space-y-2">
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600 dark:text-gray-400">Gastos hoy</span>
-              <span className="font-semibold">$125</span>
+              <span className="text-sm text-gray-600 dark:text-gray-400">Total gastos</span>
+              <span className="font-semibold">{stats?.count || 0}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600 dark:text-gray-400">Esta semana</span>
-              <span className="font-semibold">$420</span>
+              <span className="text-sm text-gray-600 dark:text-gray-400">Promedio</span>
+              <span className="font-semibold">
+                ${(stats?.average || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600 dark:text-gray-400">Promedio diario</span>
-              <span className="font-semibold">$62</span>
+              <span className="text-sm text-gray-600 dark:text-gray-400">Familia</span>
+              <span className="font-semibold text-emerald-600">{family?.name || 'Mi Familia'}</span>
             </div>
           </div>
         </CardContent>
@@ -96,26 +200,29 @@ export function ExpenseOverview() {
           <CardTitle>Gastos por Categoría</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-            {categories.map((category) => {
-              const percentage = (category.spent / category.budget) * 100
-              return (
-                <div key={category.name} className="space-y-2">
+          {stats?.byCategory && Object.keys(stats.byCategory).length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+              {Object.entries(stats.byCategory).map(([categoryId, amount]: [string, any]) => (
+                <div key={categoryId} className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <div className={`w-3 h-3 rounded-full ${category.color}`} />
-                    <span className="text-sm font-medium">{category.name}</span>
+                    <div className="w-3 h-3 rounded-full bg-emerald-500" />
+                    <span className="text-sm font-medium capitalize">{categoryId.replace('-', ' ')}</span>
                   </div>
                   <div className="space-y-1">
                     <div className="flex justify-between text-sm">
-                      <span>${category.spent}</span>
-                      <span className="text-gray-500">/${category.budget}</span>
+                      <span>${(amount || 0).toLocaleString('es-ES', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    <Progress value={percentage} className="h-1.5" />
+                    <Progress value={((amount || 0) / (stats.total || 1)) * 100} className="h-1.5" />
                   </div>
                 </div>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-6 text-muted-foreground">
+              <p>No hay gastos registrados en este mes</p>
+              <p className="text-sm">Comienza agregando tu primer gasto</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

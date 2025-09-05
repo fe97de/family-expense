@@ -1,36 +1,25 @@
 "use client"
 
-import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { useRouter } from "next/navigation"
 import { Crown } from "lucide-react"
+import { useAuthSession } from '@/lib/auth/context'
+import { useUserFamily } from '@/hooks/use-user-family'
 
 export function DashboardHeader() {
-  const [user, setUser] = useState<{ name: string; email: string } | null>(null)
-  const [subscription, setSubscription] = useState<"free" | "premium" | "family">("free")
+  const { user, signOut } = useAuthSession()
+  const { family } = useUserFamily()
   const router = useRouter()
+  const subscription = "free" // TODO: Implementar suscripciones reales
 
-  useEffect(() => {
-    const userData = localStorage.getItem("user")
-    if (userData) {
-      setUser(JSON.parse(userData))
-    } else {
-      router.push("/")
+  const handleSignOut = async () => {
+    const { error } = await signOut()
+    if (error) {
+      console.error('Error signing out:', error)
     }
-
-    // Get subscription status from localStorage or API
-    const subData = localStorage.getItem("subscription")
-    if (subData) {
-      setSubscription(JSON.parse(subData).plan)
-    }
-  }, [router])
-
-  const handleSignOut = () => {
-    localStorage.removeItem("user")
-    localStorage.removeItem("subscription")
-    router.push("/")
+    router.push('/')
   }
 
   const planColors = {
@@ -64,7 +53,9 @@ export function DashboardHeader() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">FamilyExpense</h1>
-              <p className="text-sm text-gray-600 dark:text-gray-400">Hola, {user.name}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {family ? `${family.name} • ` : ''}Hola, {user?.user_metadata?.full_name || user?.email || 'Usuario'}
+              </p>
             </div>
           </div>
 
@@ -88,7 +79,7 @@ export function DashboardHeader() {
 
             <Avatar>
               <AvatarFallback className="bg-emerald-100 text-emerald-700">
-                {user.name.charAt(0).toUpperCase()}
+                {(user?.user_metadata?.full_name || user?.email || 'U').charAt(0).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             <Button variant="outline" size="sm" onClick={handleSignOut}>
